@@ -28,18 +28,19 @@ test('virtual try-on preserves role order and uses multipart edits', () => {
   assert.equal(body.get('size'), '1536x2048');
 });
 
-test('every reference job sends the designated model first and uses the pose image only for the shoot', () => {
+test('every reference job prioritizes the designated model and garment before the shoot reference', () => {
   const modelImage = { ...reference, name: 'model.png' };
   const detail = { ...garment, name: 'detail.png' };
   const nextReference = { ...reference, name: 'pose-2.png' };
   const shared = { clothing: [garment], details: [detail], modelImage, description: '', garmentInfo: {}, modelInfo: {} };
   for (const pose of [reference, nextReference]) {
     const input = composeRequest({ ...shared, reference: pose, mode: 'upload' });
-    assert.deepEqual(input.images, [modelImage, pose, garment, detail]);
+    assert.deepEqual(input.images, [modelImage, garment, detail, pose]);
     assert.match(input.prompt, /^生成结果中的人物必须是图片 1 的指定模特/);
-    assert.match(input.prompt, /图片 2：拍摄参考图。仅取其姿态.*忽略图中人物的脸/);
+    assert.match(input.prompt, /目标服装的款式以图片 2为准/);
+    assert.match(input.prompt, /图片 4：拍摄参考图。沿用其姿态.*忽略图中人物的脸.*目标服装所覆盖部位的衣物/);
     const { body } = makeImageBody({ ...input, model: 'gpt-image-pro', count: 2, size: '1536x2048', quality: 'medium' });
-    assert.deepEqual(body.getAll('image').map(file => file.name), [modelImage.name, pose.name, garment.name, detail.name]);
+    assert.deepEqual(body.getAll('image').map(file => file.name), [modelImage.name, garment.name, detail.name, pose.name]);
   }
 
   const auto = composeRequest({ ...shared, mode: 'auto', design: { platform: '淘宝', composition: '全身图', background: '白底图' } });
